@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Save Calendar Event</title>
+  <style>
+    :root{
+      --brand:#234A57;
+      --bg:#f7fbfd;
+      --card:#ffffff;
+      --text:#1f2a30;
+      --muted:#60717a;
+      --border:#d9e5ea;
+    }
+
+    * { box-sizing: border-box; }
+
+    body{
+      margin:0;
+      font-family: Inter, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+    }
+
+    .wrap{
+      width:100%;
+      max-width:680px;
+    }
+
+    .card{
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:18px;
+      box-shadow:0 8px 28px rgba(35,74,87,0.08);
+      padding:24px;
+    }
+
+    h1{
+      margin:0 0 8px;
+      font-size:28px;
+      line-height:1.1;
+      color:var(--brand);
+    }
+
+    .sub{
+      margin:0 0 22px;
+      color:var(--muted);
+      font-size:15px;
+      line-height:1.5;
+    }
+
+    .event-box{
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:16px;
+      background:#fff;
+      margin-bottom:20px;
+    }
+
+    .row{
+      display:grid;
+      grid-template-columns:120px 1fr;
+      gap:10px;
+      padding:8px 0;
+      border-bottom:1px solid #eef4f6;
+    }
+
+    .row:last-child{
+      border-bottom:none;
+    }
+
+    .label{
+      font-weight:700;
+      color:var(--brand);
+    }
+
+    .value{
+      word-break:break-word;
+      white-space:pre-wrap;
+    }
+
+    .actions{
+      display:flex;
+      flex-wrap:wrap;
+      gap:12px;
+    }
+
+    .btn{
+      appearance:none;
+      border:none;
+      border-radius:12px;
+      padding:14px 18px;
+      font-size:16px;
+      font-weight:700;
+      cursor:pointer;
+      text-decoration:none;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-height:48px;
+    }
+
+    .btn-primary{
+      background:var(--brand);
+      color:#fff;
+    }
+
+    .btn-secondary{
+      background:#eaf2f5;
+      color:var(--brand);
+    }
+
+    .note{
+      margin-top:18px;
+      font-size:13px;
+      line-height:1.5;
+      color:var(--muted);
+    }
+
+    .error{
+      background:#fff4f4;
+      color:#9b1c1c;
+      border:1px solid #f0c7c7;
+      border-radius:12px;
+      padding:12px 14px;
+      margin-bottom:16px;
+      display:none;
+    }
+
+    @media (max-width: 560px){
+      .row{
+        grid-template-columns:1fr;
+        gap:4px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Save Calendar Event</h1>
+      <p class="sub">Tap the button below to create a calendar event file for your device.</p>
+
+      <div id="errorBox" class="error"></div>
+
+      <div class="event-box">
+        <div class="row">
+          <div class="label">Title</div>
+          <div class="value" id="eventTitle">—</div>
+        </div>
+        <div class="row">
+          <div class="label">Start</div>
+          <div class="value" id="eventStart">—</div>
+        </div>
+        <div class="row">
+          <div class="label">End</div>
+          <div class="value" id="eventEnd">—</div>
+        </div>
+        <div class="row">
+          <div class="label">Location</div>
+          <div class="value" id="eventLocation">—</div>
+        </div>
+        <div class="row">
+          <div class="label">Description</div>
+          <div class="value" id="eventDescription">—</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="downloadBtn" class="btn btn-primary">Save Event to Calendar</button>
+        <button id="copyBtn" class="btn btn-secondary">Copy Event Details</button>
+      </div>
+
+      <div class="note">
+        This creates a standard .ics calendar file. Most phones will let the user review and save it in their preferred calendar app.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function getParam(name, fallback = "") {
+      const url = new URL(window.location.href);
+      return url.searchParams.get(name) || fallback;
+    }
+
+    function pad(n) {
+      return String(n).padStart(2, "0");
+    }
+
+    function escapeICS(text = "") {
+      return String(text)
+        .replace(/\\/g, "\\\\")
+        .replace(/\r?\n/g, "\\n")
+        .replace(/,/g, "\\,")
+        .replace(/;/g, "\\;");
+    }
+
+    function formatDateForDisplay(value) {
+      if (!value) return "—";
+      const d = new Date(value);
+      if (isNaN(d.getTime())) return value;
+      return d.toLocaleString([], {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+    }
+
+    // Floating/local time format for ICS
+    // Produces: YYYYMMDDTHHMMSS
+    function toICSLocal(dateInput) {
+      const d = new Date(dateInput);
+      if (isNaN(d.getTime())) return "";
+      return (
+        d.getFullYear() +
+        pad(d.getMonth() + 1) +
+        pad(d.getDate()) + "T" +
+        pad(d.getHours()) +
+        pad(d.getMinutes()) +
+        pad(d.getSeconds())
+      );
+    }
+
+    // UTC timestamp for DTSTAMP / UID uniqueness helpers
+    function toICSUTC(dateInput = new Date()) {
+      const d = new Date(dateInput);
+      return (
+        d.getUTCFullYear() +
+        pad(d.getUTCMonth() + 1) +
+        pad(d.getUTCDate()) + "T" +
+        pad(d.getUTCHours()) +
+        pad(d.getUTCMinutes()) +
+        pad(d.getUTCSeconds()) + "Z"
+      );
+    }
+
+    function makeFilename(title) {
+      const safe = (title || "calendar-event")
+        .replace(/[^\w\s-]/g, "")
+        .trim()
+        .replace(/\s+/g, "-")
+        .toLowerCase();
+      return (safe || "calendar-event") + ".ics";
+    }
+
+    function buildICS(eventData) {
+      const uid = `${Date.now()}-${Math.random().toString(36).slice(2)}@showtails-calendar`;
+      const dtStamp = toICSUTC(new Date());
+
+      const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//ShowTails//Calendar Event//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        `DTSTAMP:${dtStamp}`,
+        `DTSTART:${toICSLocal(eventData.start)}`,
+        `DTEND:${toICSLocal(eventData.end)}`,
+        `SUMMARY:${escapeICS(eventData.title)}`,
+        `DESCRIPTION:${escapeICS(eventData.description)}`,
+        `LOCATION:${escapeICS(eventData.location)}`,
+        "STATUS:CONFIRMED",
+        "BEGIN:VALARM",
+        "TRIGGER:-PT30M",
+        "ACTION:DISPLAY",
+        "DESCRIPTION:Reminder",
+        "END:VALARM",
+        "END:VEVENT",
+        "END:VCALENDAR"
+      ];
+
+      return lines.join("\r\n");
+    }
+
+    function downloadICS(content, filename) {
+      const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    async function copyDetails(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        alert("Event details copied.");
+      } catch (e) {
+        alert("Could not copy event details on this device.");
+      }
+    }
+
+    function showError(message) {
+      const box = document.getElementById("errorBox");
+      box.textContent = message;
+      box.style.display = "block";
+    }
+
+    function init() {
+      const title = getParam("title", "Untitled Event");
+      const description = getParam("description", "");
+      const location = getParam("location", "");
+      const start = getParam("start", "");
+      const end = getParam("end", "");
+
+      document.getElementById("eventTitle").textContent = title || "—";
+      document.getElementById("eventStart").textContent = formatDateForDisplay(start);
+      document.getElementById("eventEnd").textContent = formatDateForDisplay(end);
+      document.getElementById("eventLocation").textContent = location || "—";
+      document.getElementById("eventDescription").textContent = description || "—";
+
+      if (!start || !end) {
+        showError("Missing required start or end date/time in the URL.");
+      }
+
+      document.getElementById("downloadBtn").addEventListener("click", () => {
+        if (!title || !start || !end) {
+          showError("This event is missing required information.");
+          return;
+        }
+
+        const ics = buildICS({
+          title,
+          description,
+          location,
+          start,
+          end
+        });
+
+        downloadICS(ics, makeFilename(title));
+      });
+
+      document.getElementById("copyBtn").addEventListener("click", () => {
+        const details =
+`Title: ${title}
+Start: ${formatDateForDisplay(start)}
+End: ${formatDateForDisplay(end)}
+Location: ${location}
+Description: ${description}`;
+        copyDetails(details);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
